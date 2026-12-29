@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Hunt</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&amp;family=Manrope:wght@400;700&amp;display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{--bg:#171226;--card:#221b36;--ink:#f6f1e7;--mute:#b4abc8;--gold:#d9b46c;--line:#40365c}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -20%,#3a2b63,var(--bg) 60%) fixed var(--bg);color:var(--ink);font:15px/1.6 Manrope,system-ui,sans-serif;padding:28px 18px}
+h1,h2,#question{font-family:Fraunces,Georgia,serif;font-weight:500;line-height:1.25}
+h1{font-size:2.3rem;margin:0 0 20px}
+main{max-width:1040px;margin:auto;display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+#editor{flex:1 1 440px;min-width:0}
+#player{flex:1 1 300px;max-width:400px;margin:auto;background:var(--card);border:1px solid var(--gold);outline:1px solid var(--line);outline-offset:7px;border-radius:200px 200px 16px 16px;padding:56px 28px 28px;text-align:center;box-shadow:0 30px 70px #0008;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative}
+#clock{color:var(--gold);font-size:1.6rem;font-variant-numeric:tabular-nums}
+#question{font-size:1.45rem;margin:28px 0;min-height:110px}
+#mark{color:var(--mute);font-size:12px}
+input,textarea,button{font:inherit;border-radius:6px;border:1px solid var(--line);padding:11px 14px}
+input,textarea{width:100%;background:#120e1f;color:var(--ink);margin-top:4px}
+button{background:var(--gold);border-color:var(--gold);color:#1d1508;font-weight:700;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+label{display:block;color:var(--mute);margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+#player .row{justify-content:center}
+#sheet{max-width:1040px;margin:40px auto;display:flex;flex-wrap:wrap;gap:20px}
+.qr{background:#fff;color:#171226;padding:14px;border-radius:8px;text-align:center;}
+#reader{margin:12px 0;border-radius:10px;overflow:hidden}
+[hidden]{display:none!important}
+#board ol{text-align:left;padding-left:24px}#board li span{float:right;color:var(--gold)}#board li.me{font-weight:700;color:var(--gold)}
+#party{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}
+#party i{position:absolute;top:-20px;width:9px;height:15px;animation:fall 3s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+#question.win{animation:pop .7s ease-out}@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.1)}}
+@media (prefers-reduced-motion:reduce){#party{display:none}#question.win{animation:none}}
+@media print{body{background:#fff}main{display:none}.qr{break-inside:avoid;border:1px solid #000}}
+</style>
+</head>
+<body>
+<main>
+<section id="editor">
+  <h1>Compose your hunt</h1>
+  <p>Write riddles that lead to real places. The code hidden at each place unlocks the next riddle.</p>
+  <label>Time limit in minutes<input id="mins" type="number" min="1"></label>
+  <label>Shared leaderboard link (optional)<input id="boardUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <div id="stages"></div>
+  <div class="row"><button class="alt" id="add">Add riddle</button><button class="alt" id="shuffle">Shuffle riddles</button><button class="alt" id="reset">Reset to samples</button></div>
+  <div class="row"><button id="download">Download player page</button><button class="alt" id="print">Print QR codes</button><button class="alt" id="simulate">Test next scan</button></div>
+</section>
+<section id="player">
+  <div id="clock"></div>
+  <p id="question"></p>
+  <p id="message" role="status"></p>
+  <label id="teamBox">Team name<input id="team" maxlength="24"></label>
+  <div class="row"><button id="scan">Scan QR code</button><button class="alt" id="stop" hidden="">Close camera</button></div>
+  <div id="reader"></div>
+  <div id="board" hidden=""><h2>Leaderboard</h2><ol id="ranks"></ol><p id="boardNote"></p></div>
+  <button id="again" hidden="">Next player</button>
+  <div id="mark"></div>
+</section>
+</main>
+<div id="sheet"></div>
+<script>
+const SAVED = {"id":"HUNT-102414e762c757edb05d6b93","mins":60,"board":"","locks":[[[103,210,72,4,116,59,136,153,243,10,176,103],[223,93,71,15,78,243,184,105,102,158,237,9,42,49,74,2,149,82,192,250,242,1,60,254,49,121,168,9,128,20,28,90,20,199,203,161,6,48,42,5,103,118,35,250,131,171,242,232,38,53,201,181,204,1,93,232,126,235,188,197,216,228,219,198,40,72,238,2,47,181,82,122,190,254,147,93,107]],[[51,222,249,167,205,126,228,168,151,56,174,140],[14,170,8,50,93,133,75,93,46,29,103,189,178,7,248,21,154,27,98,71,216,54,136,79,13,143,75,88,193,139,48,0,244,36,103,157,249,192,55,197,41,215,187,6,126,245,82,137,235,248,143,115,149,70,137,22,112,76,82,78,112,69,102]],[[19,85,230,71,240,128,187,254,191,148,143,22],[59,120,154,26,66,37,158,191,185,234,8,145,13,250,131,23,171,234,47,37,193,239,45,52,182,2,115,39,61,101,18,154,225,239,146,232,244,99,244,181,236,7,184,130,60,182,237,92,68,47,159,170,214,138,39,76,218,149,99,213,56,157,7,118,77,253,57,121,228,80,231,215,223,72]],[[241,171,28,88,236,106,177,96,9,221,43,110],[69,109,124,205,208,246,66,148,0,164,176,58,55,156,76,51,104,174,140,217,225,2,235,81,136,63,79,209,1,160,235,217,224,198,83,119,51,23,254,246,140,253,171,200,104,210,31,153,216,87,36,212]]]};
+const SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+const $ = id => document.getElementById(id);
+const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const write = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const FIXED = [];
+const samples = () => ({mins:60, start:'', puzzles:[
+  'Where stories sleep in rows, find the one that waits for you.',
+  'I stay cold all day and hum all night. Seek me.',
+  'I greet every guest but never say a word. Look beneath me.'].map(q => ({q}))});
+
+/* Each riddle is encrypted with the code that unlocks it, so page source does not show it. */
+const bytes = s => new TextEncoder().encode(s);
+const keyFor = async code => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', bytes(code)), 'AES-GCM', false, ['encrypt','decrypt']);
+async function lock(text, code) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await keyFor(code), bytes(text));
+  return [Array.from(iv), Array.from(new Uint8Array(data))];
+}
+async function unlock([iv,data], code) {
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:new Uint8Array(iv)}, await keyFor(code), new Uint8Array(data))); }
+  catch { return null; }
+}
+async function build(c) {
+  const texts = [...c.puzzles.map(p => p.q), 'You found them all. Congratulations!'];
+  const codes = [c.start, ...c.puzzles.map(p => p.code)];
+  return {id:c.start, mins:c.mins, board:c.board || '', locks: await Promise.all(texts.map((t,i) => lock(t, codes[i])))};
+}
+
+let cfg = SAVED ? null : read('hunt2-config') || samples();
+let game = SAVED, run = SAVED ? read('hunt2-' + SAVED.id) : null;
+let scanner = null, text = '', busy = false;
+const save = () => SAVED && write('hunt2-' + game.id, run);
+const finished = () => run && run.i >= game.locks.length - 1;
+const left = () => !run ? (game || cfg).mins*60 : Math.max(0, Math.ceil((run.end - (run.done || Date.now()))/1000));
+
+function paint(msg) {
+  const over = run && !finished() && !left();
+  $('again').hidden = !(over || finished());
+  $('question').classList.toggle('win', !!finished());
+  $('question').textContent = over ? 'Time is up.' : run ? text : 'Scan the entrance code to begin.';
+  if (msg !== undefined) $('message').textContent = msg;
+  $('teamBox').hidden = !!run;
+  $('scan').hidden = !!(over || finished() || scanner);
+  $('mark').textContent = run ? `Team ${run.team}. Riddle ${Math.min(run.i+1, game.locks.length-1)} of ${game.locks.length-1}. Penalties: ${run.leaves}` : 'Leaving this page during the hunt costs 1 minute.';
+  $('clock').textContent = Math.floor(left()/60) + ':' + String(left()%60).padStart(2,'0');
+}
+async function scanned(code) {
+  if (busy) return;
+  busy = true;
+  const next = run ? run.i + 1 : 0;
+  const found = game.locks[next] && (!run || left()) ? await unlock(game.locks[next], code) : null;
+  if (found === null) paint('That code does not open the next riddle.');
+  else {
+    if (!run) run = {i:0, start:Date.now(), end:Date.now() + game.mins*60000, leaves:0, team:$('team').value.trim() || 'unnamed'};
+    else run.i = next;
+    run.code = code; text = found;
+    if (finished()) run.done = Date.now();
+    save(); paint('Code accepted.');
+    if (finished()) finish();
+  }
+  busy = false;
+}
+const boardKey = () => 'hunt-board-' + (SAVED ? game.id : 'test');
+const clockText = ms => Math.floor(ms/60000) + ':' + String(Math.floor(ms/1000)%60).padStart(2,'0');
+let timer = null;
+const scores = () => read(boardKey()) || [];
+/* one entry per id, fastest first */
+const rank = list => [...new Map(list.map(e => [e.id, e])).values()].sort((a,b) => a.ms - b.ms);
+
+function draw(list, mine) {
+  const all = rank(list), place = all.findIndex(e => e.id === mine);
+  const row = (e,i) => {
+    const li = document.createElement('li'), t = document.createElement('span');
+    li.value = i + 1; li.textContent = e.name; t.textContent = clockText(e.ms); li.append(t);
+    if (e.id === mine) li.className = 'me';
+    return li;
+  };
+  const rows = all.slice(0,10).map(row);
+  if (place >= 10) rows.push(row(all[place], place));
+  $('ranks').replaceChildren(...rows);
+}
+
+async function request(options) {
+  const res = await fetch(game.board, {...options, signal:AbortSignal.timeout(10000)});
+  const body = await res.json();
+  if (!res.ok || body.error) throw new Error(body.error || res.status);
+  return body;
+}
+
+async function sync(mine) {
+  for (const e of scores().filter(e => !e.sent)) {
+    await request({method:'POST', body:JSON.stringify({id:e.id, name:e.name, ms:e.ms})});
+    write(boardKey(), scores().map(x => x.id === e.id ? {...x, sent:true} : x));
+  }
+  const shared = await request();
+  if (run?.entry?.id !== mine) return;
+  draw([...scores(), ...shared], mine);
+}
+
+async function finish() {
+  const me = run.entry || (run.entry = {id:crypto.randomUUID(), name:run.team, ms:run.done - run.start + run.leaves*60000});
+  if (!scores().some(e => e.id === me.id)) write(boardKey(), [...scores(), me]);
+  save();
+  $('question').textContent = `Congratulations, ${me.name}! You finished in ${clockText(me.ms)}.`;
+  $('message').textContent = ''; $('board').hidden = false;
+  draw([...scores(), me], me.id);
+  celebrate();
+  clearTimeout(timer); timer = setTimeout(reset, 30000);
+  const note = t => { if (run?.entry?.id === me.id) $('boardNote').textContent = t + ' The game resets 30 seconds after you finish.'; };
+  if (!SAVED || !game.board) return note('Scores on this device.');
+  note('Loading all players…');
+  try { await sync(me.id); note('Scores from all players.'); }
+  catch { note('Could not reach the shared board, so this shows this device only.'); }
+}
+
+function celebrate() {
+  const party = document.createElement('div'); party.id = 'party';
+  for (let i = 0; i < 90; i++) {
+    const bit = document.createElement('i');
+    bit.style.cssText = `left:${Math.random()*100}%;background:hsl(${Math.random()*360} 85% 65%);animation-delay:${Math.random()*1.5}s`;
+    party.append(bit);
+  }
+  document.body.append(party); setTimeout(() => party.remove(), 5000);
+}
+function reset() {
+  clearTimeout(timer); run = null; text = ''; $('team').value = ''; $('board').hidden = true;
+  if (SAVED) try { localStorage.removeItem('hunt2-' + game.id); } catch {}
+  paint('');
+}
+$('again').onclick = reset;
+async function stopScan() {
+  const s = scanner; scanner = null; $('stop').hidden = true;
+  if (s) try { await s.stop(); s.clear(); } catch {}
+  paint();
+}
+$('scan').onclick = async () => {
+  if (scanner) return;
+  if (!run && !$('team').value.trim()) return paint('Enter your team name first.');
+  try {
+    scanner = new Html5Qrcode('reader'); $('stop').hidden = false; paint('');
+    await scanner.start({facingMode:'environment'}, {fps:10, qrbox:180}, c => { if (scanner) { stopScan(); scanned(c); } });
+  } catch { scanner = null; $('stop').hidden = true; paint('Camera unavailable. Open this page over https and allow camera access.'); }
+};
+$('stop').onclick = stopScan;
+
+/* Deterrents: hide the riddle and add a penalty when the player leaves; block copying. */
+document.addEventListener('visibilitychange', () => {
+  if (!run || finished() || !left()) return;
+  if (document.hidden) { run.leaves++; run.end -= 60000; save(); stopScan(); $('question').textContent = ''; }
+  else paint('You left the page, so 1 minute was removed.');
+});
+['copy','contextmenu','selectstart','dragstart'].forEach(e => $('player').addEventListener(e, ev => { if (ev.target.tagName !== 'INPUT') ev.preventDefault(); }));
+setInterval(() => { if (run && !finished() && !document.hidden) paint(); }, 500);
+
+function codes() {
+  cfg.start = FIXED[0][0];
+  cfg.puzzles.forEach((p,i) => p.code = FIXED[i+1][0]);
+  $('sheet').replaceChildren(...FIXED.slice(0, cfg.puzzles.length+1).map(([,src],i) => {
+    const box = document.createElement('div'), img = new Image();
+    box.className = 'qr'; img.src = src; img.width = 180;
+    box.append(img, document.createElement('br'), i ? `Hide at the answer to riddle ${i}` : 'Entrance');
+    return box;
+  }));
+}
+async function changed() {
+  codes(); write('hunt2-config', cfg); clearTimeout(timer); $('board').hidden = true; run = null; text = ''; await stopScan();
+  codes();
+  try { game = await build(cfg); paint(''); }
+  catch { $('question').textContent = 'Open this page over https to play.'; }
+}
+function render() {
+  $('mins').value = cfg.mins;
+  $('stages').replaceChildren(...cfg.puzzles.map((p,i) => {
+    const l = document.createElement('label'), t = document.createElement('textarea'), del = document.createElement('button');
+    t.value = p.q; t.rows = 2; t.onchange = () => { p.q = t.value.trim(); changed(); };
+    del.className = 'alt'; del.textContent = 'Delete';
+    del.onclick = e => { e.preventDefault(); if (cfg.puzzles.length > 1) { cfg.puzzles.splice(i,1); render(); changed(); } };
+    l.append(`Riddle ${i+1}`, t, del);
+    return l;
+  }));
+}
+
+(async () => {
+  if (SAVED) {
+    $('editor').remove(); $('sheet').remove();
+    if (run) { text = await unlock(game.locks[run.i], run.code); if (text === null) run = null; }
+    paint('');
+    if (finished()) finish();
+    return;
+  }
+  $('mins').onchange = e => { cfg.mins = Math.max(1, parseInt(e.target.value) || 60); e.target.value = cfg.mins; changed(); };
+  $('boardUrl').value = cfg.board || '';
+  $('boardUrl').onchange = e => { cfg.board = e.target.value.trim(); changed(); };
+  $('add').onclick = () => { if (cfg.puzzles.length >= 10) return paint('The limit is 10 riddles.'); cfg.puzzles.push({q:'Write your riddle'}); render(); changed(); };
+  $('shuffle').onclick = () => { cfg.puzzles.sort(() => Math.random()-.5); render(); changed(); };
+  $('reset').onclick = () => { if (confirm('Replace your riddles and codes with the samples?')) { cfg = samples(); render(); changed(); } };
+  $('print').onclick = () => { $('sheet').scrollIntoView({behavior:'smooth'}); print(); };
+  $('simulate').onclick = () => { if (!$('team').value) $('team').value = 'Test'; scanned(run ? cfg.puzzles[run.i]?.code : cfg.start); };
+  $('download').onclick = async () => {
+    const json = JSON.stringify(await build(cfg));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([SOURCE.replace(/\/\*CODES\*\/[\s\S]*?\/\*ENDCODES\*\//, () => 'const FIXED = [];').replace(/\/\*HUNT\*\/null\/\*END\*\//, () => json)], {type:'text/html'}));
+    a.download = 'index.html'; a.click();
+  };
+  render(); await changed();
+})();
+</script></body></html>
